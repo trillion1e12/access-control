@@ -1,12 +1,19 @@
 package com.tmc.attendance.attendance;
 
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 
 import com.tmc.attendance.attendance.dto.AttendanceResponse;
 import com.tmc.attendance.attendance.dto.CreateAttendanceRequest;
 import com.tmc.attendance.user.AppUser;
 import com.tmc.attendance.user.UserRepository;
+import com.tmc.attendance.user.UserRole;
 
 @Service
 public class AttendanceService {
@@ -59,5 +66,34 @@ public class AttendanceService {
             }
             throw e;
         }
+    }
+
+    public List<AttendanceResponse> getAttendances(Instant start, Instant end) {
+        List<Attendance> attendances = attendanceRepository.findByCreatedAtBetweenOrderByCreatedAtAsc(start, end);
+        return attendances.stream().map(attendanceMapper::toResponse).toList();
+    }
+
+    public List<AttendanceResponse> getAttendancesByUserId(
+            UUID userId,
+            Instant start,
+            Instant end,
+            Authentication authentication
+    ) {
+        AppUser targetUser = userRepository.findById(userId).orElseThrow();
+        if (!canViewAttendanceOf(authentication, targetUser)) {
+            throw new AccessDeniedException(
+                    "User " + authentication.getName() + " may not view attendance of user " + userId);
+        }
+        List<Attendance> attendances = attendanceRepository
+                .findByAppUserIdAndCreatedAtBetweenOrderByCreatedAtAsc(userId, start, end);
+        return attendances.stream().map(attendanceMapper::toResponse).toList();
+    }
+
+    private boolean canViewAttendanceOf(Authentication authentication, AppUser targetUser) {
+        boolean isAdmin = authentication.getAuthorities()
+                .stream()
+                .anyMatch(authority -> UserRole.ADMIN.toAuthorityString().equals(authority.getAuthority()));
+        boolean isSelf = authentication.getName().equals(targetUser.getEmail());
+        return isAdmin || isSelf;
     }
 }

@@ -10,4 +10,5 @@ public interface AttendanceRepository extends JpaRepository<Attendance, UUID> {
     List<Attendance> findByCreatedAtBetweenOrderByCreatedAtAsc(Instant start, Instant end);
 
     List<Attendance> findByAppUserIdAndCreatedAtBetweenOrderByCreatedAtAsc(UUID userId, Instant start, Instant end);
+    boolean existsBySourceEventId(UUID sourceEventId);
 }

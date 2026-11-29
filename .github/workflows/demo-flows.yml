@@ -1,0 +1,66 @@
+name: Demo flows
+
+on:
+  push:
+    branches: [demo]
+  workflow_dispatch:
+
+jobs:
+  api-flows:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Python packages
+        run: pip install requests opencv-python-headless
+
+      - name: Generate certificates and keys
+        run: |
+          sh scripts/generate-certs.sh
+          mkdir -p keys
+          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out keys/private.key
+          openssl pkey -in keys/private.key -pubout -out keys/public.key
+
+      - name: Start the whole system
+        run: docker compose --profile app up -d --build
+
+      - name: Wait until the services answer
+        run: |
+          for path in /users/token /qr-codes; do
+            code=000
+            for i in $(seq 1 60); do
+              code=$(curl -sk -o /dev/null -w "%{http_code}" -X POST "https://localhost:8443$path" || true)
+              if [ "$code" != "000" ]; then
+                echo "$path answered (HTTP $code)"
+                break
+              fi
+              sleep 2
+            done
+            if [ "$code" = "000" ]; then
+              echo "$path never answered"
+              docker compose --profile app logs --tail 50
+              exit 1
+            fi
+          done
+
+      - name: Main flow - login, QR code, kiosk scan, Kafka, attendance
+        run: python demo/main_flow.py
+
+      - name: User management flow - create, list, read, update, deactivate
+        run: python demo/user_flow.py
+
+      - name: Show system logs if something failed
+        if: failure()
+        run: docker compose --profile app logs --tail 100
+
+      - name: Shut the system down
+        if: always()
+        run: docker compose --profile app down -v

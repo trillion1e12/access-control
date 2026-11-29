@@ -28,6 +28,7 @@ jobs:
           mkdir -p keys
           openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out keys/private.key
           openssl pkey -in keys/private.key -pubout -out keys/public.key
+          chmod 644 keys/private.key keys/public.key
 
       - name: Start the whole system
         run: docker compose --profile app up -d --build

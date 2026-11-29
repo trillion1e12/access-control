@@ -26,10 +26,10 @@ ADMIN = ("admin@tmc.com", "password")
 LINE = "=" * 64
 failed = []
 
-# Bảng mã màu ANSI (tự động tắt nếu không chạy trực tiếp trên terminal)
+# ANSI color codes (automatically disabled when not running in an interactive terminal)
 USE_COLOR = sys.stdout.isatty()
 if USE_COLOR and os.name == "nt":
-    os.system("")  # Kích hoạt hỗ trợ màu ANSI trên Windows CMD/PowerShell
+    os.system("")  # Enable ANSI color support on Windows CMD/PowerShell
 
 RESET = "\033[0m" if USE_COLOR else ""
 BOLD = "\033[1m" if USE_COLOR else ""
@@ -102,7 +102,7 @@ def send(step, method, path, note, expected, **kwargs):
         failed.append(f"{method} {path}")
         return None
 
-    # Response details (Green khi thành công, Red khi lỗi)
+    # Response details (Green on success, Red on failure)
     ok = response.status_code == expected
     res_color = GREEN if ok else RED
 

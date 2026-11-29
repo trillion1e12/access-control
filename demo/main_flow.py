@@ -31,6 +31,17 @@ def heading(title):
     print(f"\n{LINE}\n{title}\n{LINE}")
 
 
+def print_banner():
+    heading("MAIN FLOW - an employee passes the gate")
+    print("login -> get a QR code -> the kiosk scans it -> Kafka -> attendance is recorded")
+
+
+def clear_screen():
+    if sys.stdout.isatty():
+        os.system("cls" if os.name == "nt" else "clear")
+    print_banner()
+
+
 def pause():
     try:
         input("\nPress ENTER to continue...")
@@ -47,6 +58,7 @@ def preview(value):
 
 
 def send(step, method, path, note, expected, **kwargs):
+    clear_screen()
     heading(f"STEP {step}: {method} {path}")
     print(note + "\n")
     print(f"Method : {method}")
@@ -87,9 +99,6 @@ def send(step, method, path, note, expected, **kwargs):
 
 
 def main():
-    heading("MAIN FLOW - an employee passes the gate")
-    print("login -> get a QR code -> the kiosk scans it -> Kafka -> attendance is recorded")
-
     # Step 1: login
     response = send(1, "POST", "/users/token",
                     "The employee logs in with email and password. The service returns\n"
@@ -132,6 +141,7 @@ def main():
         return
 
     # Step 4: Kafka (no HTTP call, just the story between steps)
+    clear_screen()
     heading("STEP 4: Kafka - the event travels to the attendance service")
     print("The scan was stored in the outbox table and sent through Kafka; the\n"
           "attendance service records it asynchronously. Polling GET /attendances\n"
@@ -151,8 +161,10 @@ def main():
         if fresh:
             break
         time.sleep(1)
+    pause()
 
     # Step 5: the attendance record
+    clear_screen()
     heading(f"STEP 5: GET /attendances (poll result)")
     if response is None or response.status_code != 200:
         print(f"Status : {response.status_code if response else 'no response'}")
@@ -165,11 +177,13 @@ def main():
         print(f"\n[{'PASS' if ok else 'FAIL'}] the scan became an attendance record")
         if not ok:
             failed.append("attendance record")
+    pause()
 
     finish()
 
 
 def finish():
+    clear_screen()
     heading("RESULT")
     if failed:
         print("Failed steps: " + ", ".join(failed))

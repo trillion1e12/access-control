@@ -30,6 +30,17 @@ def heading(title):
     print(f"\n{LINE}\n{title}\n{LINE}")
 
 
+def print_banner():
+    heading("USER MANAGEMENT FLOW - the admin manages employee accounts")
+    print("create -> list -> read -> update -> deactivate -> verify the soft delete")
+
+
+def clear_screen():
+    if sys.stdout.isatty():
+        os.system("cls" if os.name == "nt" else "clear")
+    print_banner()
+
+
 def pause():
     try:
         input("\nPress ENTER to continue...")
@@ -38,6 +49,7 @@ def pause():
 
 
 def send(step, method, path, note, expected, **kwargs):
+    clear_screen()
     heading(f"STEP {step}: {method} {path}")
     print(note + "\n")
     print(f"Method : {method}")
@@ -70,9 +82,6 @@ def send(step, method, path, note, expected, **kwargs):
 
 
 def main():
-    heading("USER MANAGEMENT FLOW - the admin manages employee accounts")
-    print("create -> list -> read -> update -> deactivate -> verify the soft delete")
-
     user_id = None
 
     response = send(1, "POST", "/users",
@@ -112,7 +121,9 @@ def main():
         print(f"[{'PASS' if ok else 'FAIL'}] the account is deactivated (active = {active})")
         if not ok:
             failed.append("soft delete")
+        pause()
 
+    clear_screen()
     heading("RESULT")
     if failed:
         print("Failed steps: " + ", ".join(failed))

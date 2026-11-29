@@ -26,6 +26,22 @@ ADMIN = ("admin@tmc.com", "password")
 LINE = "=" * 64
 failed = []
 
+# Bảng mã màu ANSI (tự động tắt nếu không chạy trực tiếp trên terminal)
+USE_COLOR = sys.stdout.isatty()
+if USE_COLOR and os.name == "nt":
+    os.system("")  # Kích hoạt hỗ trợ màu ANSI trên Windows CMD/PowerShell
+
+RESET = "\033[0m" if USE_COLOR else ""
+BOLD = "\033[1m" if USE_COLOR else ""
+CYAN = "\033[96m" if USE_COLOR else ""
+GREEN = "\033[92m" if USE_COLOR else ""
+YELLOW = "\033[93m" if USE_COLOR else ""
+RED = "\033[91m" if USE_COLOR else ""
+
+
+def style(text, *codes):
+    return f"{''.join(codes)}{text}{RESET}" if USE_COLOR else str(text)
+
 
 def heading(title):
     print(f"\n{LINE}\n{title}\n{LINE}")
@@ -61,37 +77,51 @@ def send(step, method, path, note, expected, **kwargs):
     clear_screen()
     heading(f"STEP {step}: {method} {path}")
     print(note + "\n")
-    print(f"Method : {method}")
-    print(f"URL    : {BASE_URL}{path}")
+
+    # Request details (Cyan / Yellow)
+    print(f"{style('Method :', BOLD, CYAN)} {style(method, BOLD, YELLOW)}")
+    print(f"{style('URL    :', BOLD, CYAN)} {style(f'{BASE_URL}{path}', CYAN)}")
     if kwargs.get("auth"):
-        print(f"Auth   : basic, {kwargs['auth'][0]} / {kwargs['auth'][1]}")
+        auth_val = f"basic, {kwargs['auth'][0]} / {kwargs['auth'][1]}"
+        print(f"{style('Auth   :', BOLD, CYAN)} {style(auth_val, YELLOW)}")
     if kwargs.get("headers"):
-        print("Headers: " + json.dumps({k: preview(str(v)) for k, v in kwargs["headers"].items()}, indent=2))
+        headers_str = json.dumps({k: preview(str(v)) for k, v in kwargs["headers"].items()}, indent=2)
+        print(f"{style('Headers:', BOLD, CYAN)} {style(headers_str, CYAN)}")
     if kwargs.get("json"):
-        print("Body   : " + json.dumps(kwargs["json"], indent=2, ensure_ascii=False))
+        body_str = json.dumps(kwargs["json"], indent=2, ensure_ascii=False)
+        print(f"{style('Body   :', BOLD, CYAN)} {style(body_str, YELLOW)}")
     if kwargs.get("cert"):
-        print(f"TLS    : client certificate {kwargs['cert'][0]}")
+        cert_val = f"client certificate {kwargs['cert'][0]}"
+        print(f"{style('TLS    :', BOLD, CYAN)} {style(cert_val, YELLOW)}")
     pause()
+
     try:
         response = requests.request(method, f"{BASE_URL}{path}", verify=CA_CERT, timeout=15, **kwargs)
     except requests.exceptions.RequestException as e:
-        print(f"\nRequest error: {e}")
+        print(f"\n{style(f'Request error: {e}', BOLD, RED)}")
         failed.append(f"{method} {path}")
         return None
 
-    print()
-    print(f"Status : {response.status_code} {response.reason}")
-    ctype = response.headers.get("Content-Type", "-")
-    print(f"Type   : {ctype}")
-    if "json" in ctype:
-        print("Body   : " + json.dumps(response.json(), indent=2, ensure_ascii=False))
-    elif "image" in ctype:
-        print(f"Body   : <binary image, {len(response.content)} bytes>")
-    else:
-        print(f"Body   : {response.text}")
-
+    # Response details (Green khi thành công, Red khi lỗi)
     ok = response.status_code == expected
-    print(f"\n[{'PASS' if ok else 'FAIL'}] {method} {path}: expected HTTP {expected}, got {response.status_code}")
+    res_color = GREEN if ok else RED
+
+    print()
+    status_val = f"{response.status_code} {response.reason}".strip()
+    print(f"{style('Status :', BOLD, res_color)} {style(status_val, BOLD, res_color)}")
+    ctype = response.headers.get("Content-Type", "-")
+    print(f"{style('Type   :', BOLD, res_color)} {style(ctype, res_color)}")
+    if "json" in ctype:
+        res_body = json.dumps(response.json(), indent=2, ensure_ascii=False)
+        print(f"{style('Body   :', BOLD, res_color)} {style(res_body, res_color)}")
+    elif "image" in ctype:
+        img_info = f"<binary image, {len(response.content)} bytes>"
+        print(f"{style('Body   :', BOLD, res_color)} {style(img_info, res_color)}")
+    else:
+        print(f"{style('Body   :', BOLD, res_color)} {style(response.text, res_color)}")
+
+    tag = style("[PASS]", BOLD, GREEN) if ok else style("[FAIL]", BOLD, RED)
+    print(f"\n{tag} {method} {path}: expected HTTP {expected}, got {response.status_code}")
     if not ok:
         failed.append(f"{method} {path}")
     pause()
@@ -121,10 +151,10 @@ def main():
     with open("qr.png", "wb") as file:
         file.write(response.content)
     content, _, _ = cv2.QRCodeDetector().detectAndDecode(cv2.imread("qr.png"))
-    print(f"\nSaved the image to qr.png. Decoded the code a kiosk would read: {preview(content)}")
+    print(f"\nSaved the image to qr.png. Decoded the code a kiosk would read: {style(preview(content), BOLD, YELLOW)}")
     pause()
     if not content:
-        print("[FAIL] could not decode the QR image")
+        print(f"{style('[FAIL]', BOLD, RED)} could not decode the QR image")
         failed.append("decode QR")
         finish()
         return
@@ -167,14 +197,18 @@ def main():
     clear_screen()
     heading(f"STEP 5: GET /attendances (poll result)")
     if response is None or response.status_code != 200:
-        print(f"Status : {response.status_code if response else 'no response'}")
-        print("[FAIL] the attendance record never appeared")
+        status_err = response.status_code if response else 'no response'
+        print(f"{style('Status :', BOLD, RED)} {style(status_err, BOLD, RED)}")
+        print(f"{style('[FAIL]', BOLD, RED)} the attendance record never appeared")
         failed.append("GET /attendances")
     else:
-        print(f"Status : {response.status_code} {response.reason}")
-        print("Body   : " + json.dumps(response.json(), indent=2, ensure_ascii=False))
+        status_val = f"{response.status_code} {response.reason}".strip()
+        res_body = json.dumps(response.json(), indent=2, ensure_ascii=False)
+        print(f"{style('Status :', BOLD, GREEN)} {style(status_val, BOLD, GREEN)}")
+        print(f"{style('Body   :', BOLD, GREEN)} {style(res_body, GREEN)}")
         ok = any(a.get("event") == "CHECK_IN" for a in response.json())
-        print(f"\n[{'PASS' if ok else 'FAIL'}] the scan became an attendance record")
+        tag = style("[PASS]", BOLD, GREEN) if ok else style("[FAIL]", BOLD, RED)
+        print(f"\n{tag} the scan became an attendance record")
         if not ok:
             failed.append("attendance record")
     pause()
@@ -186,10 +220,10 @@ def finish():
     clear_screen()
     heading("RESULT")
     if failed:
-        print("Failed steps: " + ", ".join(failed))
+        print(style("Failed steps: " + ", ".join(failed), BOLD, RED))
         print("The flow did NOT complete.")
         sys.exit(1)
-    print("All steps passed: login, QR issued, scan granted, attendance recorded.")
+    print(style("All steps passed: login, QR issued, scan granted, attendance recorded.", BOLD, GREEN))
     sys.exit(0)
 
 

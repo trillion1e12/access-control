@@ -25,6 +25,22 @@ failed = []
 email = f"demo-{int(time.time())}@tmc.com"
 body = {"email": email, "password": "password", "role": "USER", "name": "Demo User"}
 
+# Bảng mã màu ANSI (tự động tắt nếu không chạy trực tiếp trên terminal)
+USE_COLOR = sys.stdout.isatty()
+if USE_COLOR and os.name == "nt":
+    os.system("")  # Kích hoạt hỗ trợ màu ANSI trên Windows CMD/PowerShell
+
+RESET = "\033[0m" if USE_COLOR else ""
+BOLD = "\033[1m" if USE_COLOR else ""
+CYAN = "\033[96m" if USE_COLOR else ""
+GREEN = "\033[92m" if USE_COLOR else ""
+YELLOW = "\033[93m" if USE_COLOR else ""
+RED = "\033[91m" if USE_COLOR else ""
+
+
+def style(text, *codes):
+    return f"{''.join(codes)}{text}{RESET}" if USE_COLOR else str(text)
+
 
 def heading(title):
     print(f"\n{LINE}\n{title}\n{LINE}")
@@ -52,29 +68,40 @@ def send(step, method, path, note, expected, **kwargs):
     clear_screen()
     heading(f"STEP {step}: {method} {path}")
     print(note + "\n")
-    print(f"Method : {method}")
-    print(f"URL    : {BASE_URL}{path}")
+
+    # Request details (Cyan / Yellow)
+    print(f"{style('Method :', BOLD, CYAN)} {style(method, BOLD, YELLOW)}")
+    print(f"{style('URL    :', BOLD, CYAN)} {style(f'{BASE_URL}{path}', CYAN)}")
     if kwargs.get("auth"):
-        print(f"Auth   : basic, {kwargs['auth'][0]} / {kwargs['auth'][1]}")
+        auth_val = f"basic, {kwargs['auth'][0]} / {kwargs['auth'][1]}"
+        print(f"{style('Auth   :', BOLD, CYAN)} {style(auth_val, YELLOW)}")
     if kwargs.get("json"):
-        print("Body   : " + json.dumps(kwargs["json"], indent=2, ensure_ascii=False))
+        body_str = json.dumps(kwargs["json"], indent=2, ensure_ascii=False)
+        print(f"{style('Body   :', BOLD, CYAN)} {style(body_str, YELLOW)}")
     pause()
+
     try:
         response = requests.request(method, f"{BASE_URL}{path}", verify=CA_CERT, timeout=15, **kwargs)
     except requests.exceptions.RequestException as e:
-        print(f"\nRequest error: {e}")
+        print(f"\n{style(f'Request error: {e}', BOLD, RED)}")
         failed.append(f"{method} {path}")
         return None
 
-    print()
-    print(f"Status : {response.status_code} {response.reason}")
-    if "json" in response.headers.get("Content-Type", ""):
-        print("Body   : " + json.dumps(response.json(), indent=2, ensure_ascii=False))
-    else:
-        print(f"Body   : {response.text}")
-
+    # Response details (Green khi thành công, Red khi lỗi)
     ok = response.status_code == expected
-    print(f"\n[{'PASS' if ok else 'FAIL'}] {method} {path}: expected HTTP {expected}, got {response.status_code}")
+    res_color = GREEN if ok else RED
+
+    print()
+    status_val = f"{response.status_code} {response.reason}".strip()
+    print(f"{style('Status :', BOLD, res_color)} {style(status_val, BOLD, res_color)}")
+    if "json" in response.headers.get("Content-Type", ""):
+        res_body = json.dumps(response.json(), indent=2, ensure_ascii=False)
+        print(f"{style('Body   :', BOLD, res_color)} {style(res_body, res_color)}")
+    else:
+        print(f"{style('Body   :', BOLD, res_color)} {style(response.text, res_color)}")
+
+    tag = style("[PASS]", BOLD, GREEN) if ok else style("[FAIL]", BOLD, RED)
+    print(f"\n{tag} {method} {path}: expected HTTP {expected}, got {response.status_code}")
     if not ok:
         failed.append(f"{method} {path}")
     pause()
@@ -118,7 +145,8 @@ def main():
     if response is not None and response.status_code == 200:
         active = response.json().get("active")
         ok = active is False
-        print(f"[{'PASS' if ok else 'FAIL'}] the account is deactivated (active = {active})")
+        tag = style("[PASS]", BOLD, GREEN) if ok else style("[FAIL]", BOLD, RED)
+        print(f"{tag} the account is deactivated (active = {style(active, BOLD, YELLOW)})")
         if not ok:
             failed.append("soft delete")
         pause()
@@ -126,10 +154,10 @@ def main():
     clear_screen()
     heading("RESULT")
     if failed:
-        print("Failed steps: " + ", ".join(failed))
+        print(style("Failed steps: " + ", ".join(failed), BOLD, RED))
         print("The flow did NOT complete.")
         sys.exit(1)
-    print("All steps passed: the account was created, read, updated and deactivated.")
+    print(style("All steps passed: the account was created, read, updated and deactivated.", BOLD, GREEN))
     sys.exit(0)
 
 
